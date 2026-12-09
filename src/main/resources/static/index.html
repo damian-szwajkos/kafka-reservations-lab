@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kafka Flow Lab</title>
+  <link rel="stylesheet" href="flow.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Kafka Flow Lab <span class="sub">reservations</span></h1>
+    <p class="lede">Every square is a real record at a real offset. Dots show which consumer group has processed it.</p>
+  </div>
+  <div class="top-links">
+    <span id="broker" class="badge">connecting…</span>
+    <a href="http://localhost:8090" target="_blank" rel="noopener">Kafka UI ↗</a>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- Left: things you can do -->
+  <aside class="panel controls">
+    <section>
+      <h2>Book</h2>
+      <form id="book">
+        <label>Resource <select name="resourceId" id="resource"></select></label>
+        <label>Date <input type="date" name="date" id="date" required></label>
+        <label>Guest <input name="guest" value="Ada" required></label>
+        <button type="submit" class="primary">POST /api/reservations</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Scenarios</h2>
+      <div class="scenario">
+        <button data-scenario="ordering">Same room 3× at once</button>
+        <p>room-b holds 1. Same key → same partition → decided in order: 1 confirmed, 2 rejected.</p>
+      </div>
+      <div class="scenario">
+        <button data-scenario="burst">Burst of 30</button>
+        <p>Random rooms spread over the 3 partitions. Watch each consumer thread take its own partition.</p>
+      </div>
+      <div class="scenario">
+        <button data-scenario="flaky">Flaky guest</button>
+        <p>Fails twice, succeeds on the 3rd delivery. Red rings = failed attempts on the same offset.</p>
+      </div>
+      <div class="scenario">
+        <button data-scenario="fail">Failing guest</button>
+        <p>Fails 3×, then the error handler copies it to <code>.DLT</code> and moves on.</p>
+      </div>
+      <div class="scenario">
+        <button data-scenario="poison">Poison pill</button>
+        <p>Not JSON. Can't be deserialized, so no retries: straight to the DLT.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>availability-service</h2>
+      <label class="slider">Processing delay <output id="delay-out">0 ms</output>
+        <input type="range" id="delay" min="0" max="1000" step="50" value="0">
+      </label>
+      <label class="check"><input type="checkbox" id="idempotent" checked> Idempotent (skip already-decided ids)</label>
+      <button id="reset-availability" class="ghost">Clear its in-memory state</button>
+    </section>
+  </aside>
+
+  <!-- Center: the flow -->
+  <section class="flow" aria-label="Message flow">
+    <div id="error" class="error" hidden></div>
+    <div class="node producer">
+      <strong>REST API</strong> <span class="muted">producer · KafkaTemplate</span>
+    </div>
+    <div class="arrow">key = resourceId · partition = hash(key) % partitions</div>
+    <div id="topic-reservation.requested" class="topic"></div>
+    <div class="arrow"></div>
+    <div id="group-availability-service" class="group"></div>
+    <div class="arrow">publishes decision · key = reservationId</div>
+    <div id="topic-reservation.status" class="topic"></div>
+    <div class="arrow split">same topic, two groups: both get every message</div>
+    <div class="row">
+      <div id="group-reservation-service" class="group"></div>
+      <div id="group-notification-service" class="group"></div>
+    </div>
+
+    <h3 class="failure-title">Failure path</h3>
+    <div class="row">
+      <div id="topic-reservation.requested.DLT" class="topic small"></div>
+      <div id="topic-reservation.status.DLT" class="topic small"></div>
+    </div>
+    <div class="arrow"></div>
+    <div id="group-dlt-inspector" class="group"></div>
+
+    <h3>Event log</h3>
+    <ol id="log" class="log"></ol>
+  </section>
+
+  <!-- Right: resulting state -->
+  <aside class="panel side">
+    <section>
+      <h2>Reservations <span id="res-count" class="muted"></span></h2>
+      <ul id="reservations" class="list"></ul>
+    </section>
+    <section>
+      <h2>Bookings (availability-service state)</h2>
+      <ul id="availability" class="list"></ul>
+    </section>
+    <section>
+      <h2>Dead letters</h2>
+      <ul id="dlt" class="list"></ul>
+    </section>
+  </aside>
+</main>
+
+<script src="flow.js"></script>
+</body>
+</html>

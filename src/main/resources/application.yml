@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: reservations-lab
+  kafka:
+    bootstrap-servers: localhost:9092
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # Writes the value as JSON and adds a __TypeId__ header so the consumer knows which class to build
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      acks: all                      # wait until the broker has stored the record
+      properties:
+        enable.idempotence: true     # no duplicates when the producer retries a send
+        linger.ms: 5                 # batch records for up to 5 ms
+
+    consumer:
+      auto-offset-reset: earliest    # a brand-new group starts from the beginning of the topic
+      # ErrorHandlingDeserializer wraps the real deserializer: a record that is not valid JSON
+      # (a "poison pill") becomes an error the error handler can send to the DLT, instead of
+      # crashing the consumer in an endless loop.
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        spring.json.trusted.packages: lab.reservations.events
+
+    listener:
+      # Commit the offset after every record. Slower than the default (BATCH), but much easier
+      # to follow in the UI while learning.
+      ack-mode: record
+
+app:
+  topics:
+    partitions: 3
+  availability:
+    # Number of consumer threads in the availability-service group. Try 1, 3 and 4 (> partitions).
+    concurrency: 3
+    # Artificial processing time per record, to watch consumer lag grow and shrink.
+    processing-delay-ms: 0
+    # Skip reservation ids that were already decided (safe re-delivery and replays).
+    idempotent: true
+    # Bookable resources and how many reservations each takes per day.
+    capacity:
+      room-a: 2
+      room-b: 1
+      desk-7: 3
+
+logging:
+  level:
+    lab.reservations: info
+    org.apache.kafka: warn

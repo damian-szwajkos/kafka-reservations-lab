@@ -1,0 +1,65 @@
+### Book a room (202 Accepted, status PENDING; the decision arrives via Kafka)
+POST http://localhost:8080/api/reservations
+Content-Type: application/json
+
+{ "resourceId": "room-b", "date": "2026-12-24", "guest": "Ada" }
+
+### All reservations (newest first)
+GET http://localhost:8080/api/reservations
+
+### availability-service state: capacity and bookings per day
+GET http://localhost:8080/api/availability
+
+### Lab 2: three requests for the same room and day (room-b holds 1)
+POST http://localhost:8080/api/playground/burst?count=3&resourceId=room-b&date=2026-12-31&guest=Racer
+
+### Lab 3/4: 30 random reservations
+POST http://localhost:8080/api/playground/burst?count=30
+
+### Lab 4: make availability-service slow (ms per record)
+PUT http://localhost:8080/api/availability/settings
+Content-Type: application/json
+
+{ "processingDelayMs": 500 }
+
+### Lab 5: fails twice, succeeds on the third delivery
+POST http://localhost:8080/api/reservations
+Content-Type: application/json
+
+{ "resourceId": "desk-7", "date": "2026-12-24", "guest": "flaky Grace" }
+
+### Lab 5: always fails → reservation.requested.DLT
+POST http://localhost:8080/api/reservations
+Content-Type: application/json
+
+{ "resourceId": "room-a", "date": "2026-12-24", "guest": "fail Ken" }
+
+### Lab 6: a record that is not JSON
+POST http://localhost:8080/api/playground/poison-pill
+
+### Dead letters with their headers
+GET http://localhost:8080/api/playground/dlt
+
+### Topics: partitions and offsets
+GET http://localhost:8080/api/playground/topics
+
+### Consumer groups: owners, committed offsets, lag
+GET http://localhost:8080/api/playground/groups
+
+### Listener containers
+GET http://localhost:8080/api/playground/listeners
+
+### Pause / resume / stop / start / rewind a group
+POST http://localhost:8080/api/playground/listeners/notification-service/pause
+
+###
+POST http://localhost:8080/api/playground/listeners/notification-service/resume
+
+### Lab 7: forget availability state, then re-read the whole topic
+POST http://localhost:8080/api/availability/reset
+
+###
+POST http://localhost:8080/api/playground/listeners/availability-service/rewind
+
+### Live stream of flow events (IntelliJ shows it as it arrives)
+GET http://localhost:8080/api/flow/stream
